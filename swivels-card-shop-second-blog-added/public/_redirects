@@ -1,0 +1,20 @@
+https://swivelscardshop.com/* https://www.swivelscardshop.com/:splat 301!
+
+/sell-your-bulk /sell-bulk 301
+/pokemon-booster-boxes-packs-etbs / 301
+/english-pokemon / 301
+/japanese-pokemon / 301
+/korean-pokemon / 301
+/chinese-pokemon / 301
+/magic-the-gathering / 301
+/singles / 301
+/contact / 301
+/terms-conditions /terms 301
+/refund-policy /terms 301
+/shipping-policy /shipping 301
+/privacy-policy /privacy 301
+/product-page/* / 301
+
+/SwivelsAdminCenter /index.html 200
+/SwivelsAdminCenter/ /index.html 200
+/* /index.html 200
