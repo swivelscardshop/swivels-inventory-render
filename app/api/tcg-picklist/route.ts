@@ -18,7 +18,20 @@ if(body.action==='retry'){
  if(!claimed?.length)throw Error('Batch already processing');
 }else{
  if(body.action!=='upload'||typeof body.csv!=='string'||body.csv.length>1000000)throw Error('Invalid CSV');
- ({cards,orders}=parsePull(body.csv)); batch=await rpc('tcg_claim',{p_orders:orders});
+ ({cards,orders}=parsePull(body.csv));
+ // An identical order set reopens its existing batch without changing stock.
+ // Partial overlaps must never be treated as new sales.
+ const existing=await dbAll(`tcg_picklist_orders?select=order_number,batch_id&order=order_number.asc&order_number=in.(${orders.map(encodeURIComponent).join(',')})`);
+ if(existing.length){
+  const ids=new Set(existing.map(x=>x.batch_id));
+  if(existing.length===orders.length&&ids.size===1){
+   const id=existing[0].batch_id;
+   const previous=(await db(`tcg_picklists?id=eq.${id}&select=id,orders,status`))?.[0];
+   if(previous&&previous.orders.length===orders.length&&orders.every(x=>previous.orders.includes(x)))return Response.json({id,reopened:true});
+  }
+  throw Error('This pull sheet overlaps previously imported orders. Open the existing picklist or export only new orders. No inventory was changed.');
+ }
+ try{batch=await rpc('tcg_claim',{p_orders:orders});}catch(e){if(String(e).includes('23505'))throw Error('These orders were just imported. Refresh picklist history and open the existing batch. No additional inventory was deducted.');throw e;}
 }
 const listings=await dbAll('marketplace_listings?select=*,physical_skus(id,sku,location_label,status)&ebay_status=eq.active&order=id.asc');
 const groups=new Map<string,{listing:any,cards:any[],qty:number}>();
