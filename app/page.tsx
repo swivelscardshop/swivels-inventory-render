@@ -1,4 +1,6 @@
 "use client";
+import TcgPicklist from "./tcg-picklist";
+import AIInventoryCenter from "./ai-inventory-center";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -35,6 +37,8 @@ type View =
   | "sync-control"
   | "aging"
   | "exceptions"
+  | "tcg-picklist"
+  | "ai-inventory"
   | "operations"
   | "settings";
   
@@ -76,12 +80,14 @@ const nav = [
   ["inventory", "Inventory", Boxes],
   ["bin-audit", "Bin Reconciliation", ClipboardCheck],
   ["orders", "Orders", ShoppingBag],
+  ["tcg-picklist", "TCGplayer Picklist", ClipboardCheck],
   ["duplicates", "Duplicate Center", Copy],
   ["intake", "CSV Intake", FileUp],
   ["manapool", "Mana Pool", Waves],
   ["sync-control", "Sync Control", RefreshCw],
   ["aging", "Aging Report", PackageCheck],
   ["exceptions", "Exception Center", ShieldAlert],
+  ["ai-inventory", "AI Inventory Center", ShieldAlert],
   ["operations", "Operations Center", Activity],
   ["settings", "Settings", Settings],
 ] as const;
@@ -438,6 +444,8 @@ export default function Home() {
           {view === "sync-control" && <SyncControl data={syncControl} reload={loadSyncControl} notify={setMessage} go={setView} confirmAction={confirmAction} />}{" "}
           {view === "aging" && <AgingReport data={aging} setData={setAging} loading={loading} load={loadAging} notify={setMessage} />}{" "}
           {view === "exceptions" && <ExceptionCenter data={exceptions} loading={loading} reload={loadExceptions} notify={setMessage} go={setView} confirmAction={confirmAction} />}{" "}
+          {view === "tcg-picklist" && <TcgPicklist />}
+          {view === "ai-inventory" && <AIInventoryCenter />}
           {view === "operations" && <OperationsCenter data={operations} loading={loading} reload={loadOperations} notify={setMessage} confirmAction={confirmAction} />}{" "}
           {view === "settings" && <Connections s={status} />}
         </div>
@@ -1685,19 +1693,20 @@ function OperationsCenter({data,loading,reload,notify,confirmAction}:{data:any;l
   };
   const h=data?.health||{},m=data?.metrics||{};
   const stamp=(value:any)=>value?new Date(value).toLocaleString():"Never";
-  const healthLabel=h.workerOnline&&h.failedEvents===0?"Healthy":h.workerOnline?"Action needed":"Delayed";
+  const healthLabel=!h.workerOnline?"Delayed":h.failedEvents>0||!h.ebayWebhookLive?"Action needed":"Healthy";
+  const automationDetail=!h.workerOnline?"Worker heartbeat delayed":!h.ebayWebhookLive?"eBay webhook not verified":h.failedEvents>0?"Failed events need review":"Worker and eBay webhook ready";
   return <div className="stack">
     <Intro title="Business Operations" text="Monitor background automation, CSV SKU batches, inventory history, reconciliation, performance, and backups from one page." action={<div className="toolbar"><a className="secondary" href="/api/backup"><Archive/>Download backup</a><button className="secondary" disabled={loading||working||!h.openIssues} onClick={protect}><ShieldAlert/>Protect inventory</button><button className="primary" disabled={loading||working} onClick={reconcile}><RefreshCw className={working?"spin":""}/>{working?"Reconciling…":"Run reconciliation"}</button></div>}/>
     <div className="metrics">
-      <Metric n={healthLabel} t="Automation" d={h.workerOnline?"Worker responding":"Worker heartbeat delayed"}/>
+      <Metric n={healthLabel} t="Automation" d={automationDetail}/>
       <Metric n={h.openIssues||0} t="Open exceptions" d="Inventory and sync review"/>
       <Metric n={data?.batches?.filter((x:any)=>x.status==="pending").length||0} t="Pending CSV groups" d="Waiting for eBay activation"/>
       <Metric n={h.failedEvents||0} t="Failed events" d="Webhook or worker retries"/>
     </div>
     <section className="panel"><Title k="AUTOMATION HEALTH" t="Backend activity"/><div className="health-grid">
       <div><small>WORKER</small><b>{healthLabel}</b><em>{h.workerStatus||"No status"} · heartbeat {stamp(h.workerHeartbeat)}</em></div>
-      <div><small>EBAY WEBHOOK</small><b>{stamp(h.lastEbayWebhookAt)}</b><em>{h.lastEbayWebhookResult||"No result recorded"}</em></div>
-      <div><small>MANA POOL WEBHOOK</small><b>{stamp(h.lastManaPoolWebhookAt)}</b><em>{h.lastManaPoolWebhookResult||"No result recorded"}</em></div>
+      <div><small>EBAY WEBHOOK</small><b>{h.ebayWebhookLive?"Connected":"Not verified"}</b><em>{h.lastEbayWebhookAt?`Last event: ${stamp(h.lastEbayWebhookAt)} · ${h.lastEbayWebhookResult||"processed"}`:h.webhookError||`Configuration checked ${stamp(h.webhookVerifiedAt)}; no event received yet`}</em></div>
+      <div><small>MANA POOL WEBHOOK</small><b>{h.manaPoolWebhookLive?"Connected":"Not verified"}</b><em>{h.lastManaPoolWebhookAt?`Last event: ${stamp(h.lastManaPoolWebhookAt)} · ${h.lastManaPoolWebhookResult||"processed"}`:h.webhookError||`Configuration checked ${stamp(h.webhookVerifiedAt)}; no event received yet`}</em></div>
       <div><small>FALLBACK RECOVERY</small><b>{stamp(h.lastRecoveryAt)}</b><em>{h.lastRecoveryResult||"No recovery recorded"}</em></div>
     </div></section>
     <section className="panel"><Title k="BUSINESS METRICS" t="Current inventory performance"/><div className="metrics">
@@ -1706,7 +1715,8 @@ function OperationsCenter({data,loading,reload,notify,confirmAction}:{data:any;l
       <Metric n={`$${Number(m.inventoryValue||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}`} t="Listed value" d="Price multiplied by quantity"/>
       <Metric n={m.soldUnits30Days||0} t="30-day units" d="Non-refunded order quantities"/>
       <Metric n={m.olderThan180Days||0} t="Older than 180 days" d="Review in Aging Report"/>
-      <Metric n={m.zeroImpressions||0} t="Zero impressions" d="Listing optimization candidates"/>
+      <Metric n={m.zeroImpressions||0} t="Confirmed zero impressions" d="Listings with collected traffic data"/>
+      <Metric n={m.trafficUnavailable||0} t="Traffic unavailable" d="Refresh traffic in Aging Report"/>
     </div></section>
     <section className="panel"><Title k="CSV BATCH HISTORY" t={`${data?.batches?.length||0} recent SKU groups`}/>{data?.batches?.length?<div className="mapping-review">{data.batches.map((batch:any)=><details className="mapping-card" key={batch.id}><summary><b>{batch.primarySku||"Unknown primary SKU"}</b><small>{batch.status.toUpperCase()} · {batch.storedSkus}/{batch.expectedQuantity} SKUs · {stamp(batch.createdAt)}</small></summary><div className="mapping-options"><span><b>Physical locations</b><small>{batch.skus.join(", ")}</small></span><span><b>Attachment</b><small>{batch.listingId?`Linked to listing record ${batch.listingId}`:"Waiting for scheduled listing to become active"}</small></span></div>{batch.error&&<p className="bodycopy">{batch.error}</p>}</details>)}</div>:<Empty text="No CSV SKU batches have been recorded yet."/>}</section>
     <section className="panel"><Title k="RECONCILIATION REPORTS" t="Latest completed checks"/>{data?.runs?.length?<div className="exception-list">{data.runs.map((run:any)=><article className={`exception-row ${run.status==="failed"?"error":""}`} key={run.id}><ClipboardCheck/><div><span>{run.status}</span><b>{stamp(run.started_at)}</b><p>{run.status==="completed"?`${run.listings_count||0} listings · ${run.sku_count||0} SKUs · ${run.issues_count||0} exceptions`:run.error_message||"Reconciliation is running"}</p></div></article>)}</div>:<Empty text="No reconciliation reports have been recorded yet."/>}</section>

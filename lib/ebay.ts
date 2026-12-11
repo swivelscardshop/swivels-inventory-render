@@ -512,3 +512,12 @@ export async function getListingImage(itemId: string) {
   if (host !== "i.ebayimg.com" && !host.endsWith(".ebayimg.com")) throw new Error("Unexpected eBay image host");
   return image;
 }
+
+export async function getStrictLiveListingQuantity(itemId: string) {
+ if (!/^\d+$/.test(itemId)) throw new Error("Invalid eBay listing ID");
+ const root:any = await tradingCall("GetItem", `<?xml version="1.0" encoding="utf-8"?><GetItemRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>${xmlEscape(itemId)}</ItemID><DetailLevel>ReturnAll</DetailLevel></GetItemRequest>`);
+ const item=root?.Item;
+ const total=Number(item?.Quantity),sold=Number(item?.SellingStatus?.QuantitySold);
+ if(!item||!Number.isInteger(total)||!Number.isInteger(sold)||total<sold)throw new Error("eBay did not return a verified quantity");
+ return total-sold;
+}

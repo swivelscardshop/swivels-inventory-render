@@ -1,0 +1,10 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { detectInventoryFindings } from '../lib/ai-inventory-core.ts';
+const row={id:'a',title:'Card',ebay_listing_id:'123',ebay_quantity:3,updated_at:'2026-10-11T00:00:00Z',match_key:'card',physical_skus:[{sku:'Box-A-12-023',location_label:'Box A Tab 12 Position 23',status:'available'}]};
+test('quantity mismatch follows eBay and preserves locations',()=>{const before=JSON.stringify(row);const fs=detectInventoryFindings([row],[{...row,ebay_quantity:2}],[]);assert.equal(fs.find(f=>f.actionable).evidence.ebayQuantity,2);assert.equal(JSON.stringify(row),before);assert.equal(fs.find(f=>f.kind==='missing_location').actionable,false);});
+test('absence never becomes zero or an actionable write',()=>{const fs=detectInventoryFindings([row],[],[]);assert.equal(fs[0].kind,'verify_listing');assert.equal(fs[0].actionable,false);});
+test('allocated locations cannot substitute for sellable locations',()=>{const fs=detectInventoryFindings([{...row,physical_skus:[{sku:'x',location_label:'bin',status:'allocated'}]}],[{...row,ebay_quantity:1}],[]);assert.equal(fs.find(f=>f.kind==='missing_location').evidence.allocatedLocations,1);});
+test('existing duplicate dismissal remains respected',()=>{const second={...row,id:'b',ebay_listing_id:'456'};const fs=detectInventoryFindings([row,second],[row,second],[],new Set(['duplicate-ignore:123-456']));assert.equal(fs.some(f=>f.kind==='duplicate_candidate'),false);});
+test('invalid remote quantities reject the scan',()=>assert.throws(()=>detectInventoryFindings([row],[{...row,ebay_quantity:NaN}],[])));
+test('failed webhook and new listings remain advisory',()=>{const fs=detectInventoryFindings([],[row],[{id:'e',source:'ebay',event_type:'ItemRevised',status:'failed'}]);assert.equal(fs.length,2);assert.ok(fs.every(f=>!f.actionable));});

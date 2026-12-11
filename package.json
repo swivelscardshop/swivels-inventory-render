@@ -1,6 +1,6 @@
 {
   "name": "swivels-inventory",
-  "version": "1.11.6-business-operations.30",
+  "version": "1.12.1-tcg-picklist.1",
   "private": true,
   "engines": {
     "node": "22.x"
