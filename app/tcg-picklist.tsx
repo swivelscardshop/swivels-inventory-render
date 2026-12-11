@@ -5,7 +5,6 @@ type Row={name:string;set:string;number:string;condition:string;qty:number;locat
 type Batch={id:string;created_at:string;status:string;orders:string[];rows:Row[]};
 async function call(body?:Record<string,unknown>):Promise<unknown>{
  const r=await fetch('/api/tcg-picklist',{method:body?'POST':'GET',credentials:'same-origin',headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
- if(r.status===401)throw Error('Inventory sign-in required. Configure INVENTORY_ACCESS_PASSWORD on Render and reload the application.');
  const data:unknown=await r.json();
  if(!r.ok)throw Error(data&&typeof data==='object'&&'error' in data?String(data.error):'Request failed');return data;
 }
