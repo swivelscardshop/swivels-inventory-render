@@ -1,19 +1,18 @@
-import { timingSafeEqual } from 'node:crypto';
+import { tcgAuthorized,tcgUnauthorized } from '@/lib/tcg-auth';
 import { db,dbAll } from '@/lib/supabase';
 import { parsePull,matches } from '@/lib/tcg-pull';
 import { getStrictLiveListingQuantity,reviseListingQuantity,endListing } from '@/lib/ebay';
 import { manaPoolSyncEnabled,setManaPoolInventory,manaPoolVariantPriceKey } from '@/lib/manapool';
 export const dynamic='force-dynamic'; export const maxDuration=300;
-function auth(r:Request){const a=Buffer.from(r.headers.get('authorization')||''),b=Buffer.from('Bearer '+(process.env.AI_INVENTORY_ADMIN_TOKEN||''));return b.length>=39&&a.length===b.length&&timingSafeEqual(a,b);}
 const patch=(id:string,body:any)=>db(`tcg_picklists?id=eq.${id}`,{method:'PATCH',body:JSON.stringify(body)});
 const rpc=(name:string,body:any)=>db('rpc/'+name,{method:'POST',body:JSON.stringify(body)});
 const fail=(e:unknown)=>Response.json({error:e instanceof Error?e.message:String(e)},{status:409});
-export async function GET(r:Request){if(!auth(r))return Response.json({error:'Unauthorized'},{status:401});try{return Response.json(await db('tcg_picklists?select=*&order=created_at.desc&limit=50'));}catch(e){return fail(e);}}
-export async function POST(r:Request){if(!auth(r))return Response.json({error:'Unauthorized'},{status:401});try{const raw:unknown=await r.json();if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Invalid request');const body=raw as Record<string,unknown>;if(body.action==='confirm'){if(typeof body.id!=='string'||!/^[0-9a-f-]{36}$/i.test(body.id))throw Error('Invalid batch');await rpc('tcg_confirm',{p_batch:body.id});return Response.json({ok:true});}
+export async function GET(r:Request){if(!tcgAuthorized(r))return tcgUnauthorized();try{return Response.json(await db('tcg_picklists?select=*&order=created_at.desc&limit=50'));}catch(e){return fail(e);}}
+export async function POST(r:Request){if(!tcgAuthorized(r))return tcgUnauthorized();try{const raw:unknown=await r.json();if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Invalid request');const body=raw as Record<string,unknown>;if(body.action==='confirm'){if(typeof body.id!=='string'||!/^[0-9a-f-]{36}$/i.test(body.id))throw Error('Invalid batch');await rpc('tcg_confirm',{p_batch:body.id});return Response.json({ok:true});}
 if(body.action!=='upload'||typeof body.csv!=='string'||body.csv.length>1000000)throw Error('Invalid CSV');const {cards,orders}=parsePull(body.csv);
 const listings=await dbAll('marketplace_listings?select=*,physical_skus(id,sku,location_label,status)&ebay_status=eq.active&order=id.asc');
 const batch=await rpc('tcg_claim',{p_orders:orders});const rows:any[]=[];const groups=new Map<string,{listing:any,cards:any[],qty:number}>();
-for(const c of cards){const found=listings.filter(l=>matches(c,l));if(found.length!==1){rows.push({...c,status:'review',message:found.length?'Multiple exact listings':'No verified exact listing'});continue;}const l=found[0];const g=groups.get(l.id)||{listing:l,cards:[],qty:0};g.cards.push(c);g.qty+=c.qty;groups.set(l.id,g);}
+for(const [sourceIndex,card] of cards.entries()){const c={...card,sourceIndex};const found=listings.filter(l=>matches(c,l));if(found.length!==1){rows.push({...c,status:'review',message:found.length?'Multiple exact listings':'No verified exact listing'});continue;}const l=found[0];const g=groups.get(l.id)||{listing:l,cards:[],qty:0};g.cards.push(c);g.qty+=c.qty;groups.set(l.id,g);}
 await patch(batch,{rows});
 for(const g of groups.values()){const l=g.listing;const locs=(l.physical_skus||[]).filter((s:any)=>s.status==='available').sort((a:any,b:any)=>String(a.location_label).localeCompare(String(b.location_label),undefined,{numeric:true}));const start=rows.length;let reserved=false;try{
 if(locs.length<g.qty||Number(l.ebay_quantity)<g.qty)throw Error('Insufficient verified stock');
@@ -30,5 +29,5 @@ if(l.game==='magic'){await setManaPoolInventory([{scryfall_id:l.scryfall_id,lang
 for(const row of rows.slice(start))row.status='matched';
 }catch(e){const message=e instanceof Error?e.message:String(e);if(!reserved){rows.splice(start);for(const c of g.cards)rows.push({...c,status:'review',message});}else for(const row of rows.slice(start)){row.status='sync error';row.message=message;}}
 await patch(batch,{rows});}
-await patch(batch,{rows,status:rows.some(x=>x.status==='sync error')?'review':'ready'});return Response.json({id:batch});
+rows.sort((a,b)=>a.sourceIndex-b.sourceIndex);await patch(batch,{rows,status:rows.some(x=>x.status==='sync error')?'review':'ready'});return Response.json({id:batch});
 }catch(e){return fail(e);}}
