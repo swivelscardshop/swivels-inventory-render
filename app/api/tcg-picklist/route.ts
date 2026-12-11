@@ -9,7 +9,7 @@ const patch=(id:string,body:any)=>db(`tcg_picklists?id=eq.${id}`,{method:'PATCH'
 const rpc=(name:string,body:any)=>db('rpc/'+name,{method:'POST',body:JSON.stringify(body)});
 const fail=(e:unknown)=>Response.json({error:e instanceof Error?e.message:String(e)},{status:409});
 export async function GET(r:Request){if(!auth(r))return Response.json({error:'Unauthorized'},{status:401});try{return Response.json(await db('tcg_picklists?select=*&order=created_at.desc&limit=50'));}catch(e){return fail(e);}}
-export async function POST(r:Request){if(!auth(r))return Response.json({error:'Unauthorized'},{status:401});try{const body=await r.json();if(body.action==='confirm'){if(!/^[0-9a-f-]{36}$/i.test(body.id))throw Error('Invalid batch');await rpc('tcg_confirm',{p_batch:body.id});return Response.json({ok:true});}
+export async function POST(r:Request){if(!auth(r))return Response.json({error:'Unauthorized'},{status:401});try{const raw:unknown=await r.json();if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Invalid request');const body=raw as Record<string,unknown>;if(body.action==='confirm'){if(typeof body.id!=='string'||!/^[0-9a-f-]{36}$/i.test(body.id))throw Error('Invalid batch');await rpc('tcg_confirm',{p_batch:body.id});return Response.json({ok:true});}
 if(body.action!=='upload'||typeof body.csv!=='string'||body.csv.length>1000000)throw Error('Invalid CSV');const {cards,orders}=parsePull(body.csv);
 const listings=await dbAll('marketplace_listings?select=*,physical_skus(id,sku,location_label,status)&ebay_status=eq.active&order=id.asc');
 const batch=await rpc('tcg_claim',{p_orders:orders});const rows:any[]=[];const groups=new Map<string,{listing:any,cards:any[],qty:number}>();

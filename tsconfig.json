@@ -34,11 +34,13 @@
   },
   "include": [
     "next-env.d.ts",
-    "**/*.ts",
-    "**/*.tsx",
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "lib/**/*.ts",
+    "instrumentation.ts",
+    "next.config.ts",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    ".next/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
@@ -48,7 +50,9 @@
     "db",
     "drizzle",
     "hooks",
-    "lib",
-    "scripts"
+    "scripts",
+    "supabase",
+    "vendor",
+    "swivels-card-shop-second-blog-added"
   ]
 }
