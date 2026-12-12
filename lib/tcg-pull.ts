@@ -12,6 +12,8 @@ export function matches(c:any,l:any){
  if(c.game!==l.game || (lang&&!['english','en'].includes(lang)) || (lf&&f!==lf))return false;
  const cn=condition(c.condition), lc=condition(l.condition_name);
  if(lc&&cn!==lc)return false;
+ const suffix=String(c.name).match(/\s*\((\d+)\)\s*$/);
+ if(suffix&&numberKey(suffix[1])!==numberKey(c.number))return false;
  const structured=nameKey(c.name)===nameKey(l.card_name)&&norm(c.set)===norm(l.set_name)&&numberKey(c.number)===numberKey(l.card_number)&&cn===lc&&f===lf&&['english','en'].includes(lang);
  if(structured)return true;
  // Card Uploader titles use name, collector number, optional finish, set, game, condition.
@@ -20,8 +22,12 @@ export function matches(c:any,l:any){
  const finishes=f==='normal'?['','non foil','normal','non holo']:f==='foil'?['foil','holo','holofoil']:f==='reverse'?['reverse holo','reverse holofoil']:['etched foil','foil etched','etched'];
  const conditions=cn==='near mint'?['near mint','nm']:cn==='lightly played'?['lightly played','light play','lp']:cn==='moderately played'?['moderately played','moderate play','mp']:cn==='heavily played'?['heavily played','heavy play','hp']:[cn];
  const nums=[String(c.number),numberKey(c.number)];
- for(const n of nums)for(const ft of finishes)for(const g of game)for(const co of conditions)for(const language of ['', 'english']){
-  if(title===norm([nameKey(c.name),n,ft,c.set,g,language,co].join(' ')))return true;
+ const names=[nameKey(c.name)];
+ if(suffix) names.push(norm(c.name));
+ // A numeric name suffix is allowed only when it agrees with the collector number.
+ if(/^\d+$/.test(numberKey(c.number))) { for(let width=2;width<=5;width++) names.push(norm(`${nameKey(c.name)} (${numberKey(c.number).padStart(width,'0')})`)); }
+ for(const name of names)for(const n of nums)for(const ft of finishes)for(const g of game)for(const co of conditions)for(const language of ['', 'english']){
+  if(title===norm([name,n,ft,c.set,g,language,co].join(' ')))return true;
  }
  return false;
 }
