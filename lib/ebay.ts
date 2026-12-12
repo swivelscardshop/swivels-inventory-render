@@ -521,3 +521,8 @@ export async function getStrictLiveListingQuantity(itemId: string) {
  if(!item||!Number.isInteger(total)||!Number.isInteger(sold)||total<sold)throw new Error("eBay did not return a verified quantity");
  return total-sold;
 }
+
+export async function reviseListingSku(itemId:string,sku:string){
+ if(!/^\d+$/.test(itemId)||!sku||sku.length>50)throw Error('Invalid eBay SKU update');
+ return tradingCall('ReviseFixedPriceItem',`<?xml version="1.0" encoding="utf-8"?><ReviseFixedPriceItemRequest xmlns="urn:ebay:apis:eBLBaseComponents"><Item><ItemID>${xmlEscape(itemId)}</ItemID><SKU>${xmlEscape(sku)}</SKU></Item></ReviseFixedPriceItemRequest>`);
+}

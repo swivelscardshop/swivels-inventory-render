@@ -116,7 +116,7 @@ export async function POST() {
     const listingMap = new Map(stored.map(x => [String(x.ebay_listing_id), x.id]));
 
     // Preserve the primary location carried by each active eBay listing.
-    const primaryLocations = sellableListings.filter(x => x.ebay_sku).map(x => ({
+    const primaryLocations = sellableListings.filter(x => x.ebay_sku && !String(x.ebay_sku).includes(",")).map(x => ({
       listing_id: listingMap.get(x.ebay_listing_id), sku: x.ebay_sku,
       location_label: x.ebay_sku, status: "available", source: "ebay",
       updated_at: new Date().toISOString(),
